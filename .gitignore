@@ -1,0 +1,84 @@
+﻿# ==============================
+# SnoozeSense - Android + Python
+# ==============================
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+# Python testing and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Android Studio and IntelliJ
+.idea/
+*.iml
+*.iws
+
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+**/build/
+.gradle-cache/
+**/gradle-daemon-jvm.properties
+
+# Android local configuration
+local.properties
+**/local.properties
+
+# Android generated files
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output-metadata.json
+
+# Signing files and credentials
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Generated Python distributions
+dist/
+wheels/
+*.egg-info/
+
+# Backup and archive files
+*.zip
+*.rar

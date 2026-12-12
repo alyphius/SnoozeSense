@@ -1,0 +1,40 @@
+{
+  "model_name": "SnoozeSense Sound Classifier",
+  "model_version": "1.0.0",
+  "created": "2026-12-12",
+  "format": "TensorFlow Lite",
+  "input_shape": [
+    1,
+    94,
+    64,
+    1
+  ],
+  "output_shape": [
+    1,
+    5
+  ],
+  "sample_rate": 16000,
+  "segment_seconds": 3.0,
+  "segment_hop_seconds": 1.5,
+  "n_fft": 1024,
+  "hop_length": 512,
+  "n_mels": 64,
+  "fmin": 50.0,
+  "fmax": 8000.0,
+  "db_floor": -80.0,
+  "normalization": "power_to_db(ref=1.0), clip to [-80, 0], then (db + 80) / 80",
+  "classes": [
+    "snoring",
+    "coughing",
+    "talking",
+    "breathing",
+    "background"
+  ],
+  "verification": {
+    "test_samples": 64,
+    "matching_predictions": 64,
+    "maximum_absolute_difference_vs_original": 1.0728836059570312e-06,
+    "status": "passed"
+  },
+  "tflite_size_kb": 112.05
+}

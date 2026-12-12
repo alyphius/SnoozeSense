@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Crescent moon -->
+    <path
+        android:fillColor="#FFF4D6"
+        android:pathData="M66,15 A17,17 0,1 0,83,39 A20,20 0,0 1,66,15 Z" />
+
+    <!-- Stars -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M39,27 L41,32 L46,34 L41,36 L39,41 L37,36 L32,34 L37,32 Z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M86,19 L88,23 L92,25 L88,27 L86,31 L84,27 L80,25 L84,23 Z" />
+
+    <!-- Bed frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M19,52 L24,52 L24,75 L82,75 L82,80 L19,80 Z" />
+
+    <!-- Pillow -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,56 C27,52 31,49 36,49 L43,49 C48,49 51,53 51,57 L51,62 L27,62 Z" />
+
+    <!-- Mattress -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,61 L76,61 C80,61 82,64 82,68 L82,71 L52,71 Z" />
+
+    <!-- Sound waves -->
+    <path
+        android:fillColor="#72D7FF"
+        android:pathData="M87,47 C95,54 95,67 87,74 L84,70 C90,64 90,57 84,51 Z" />
+
+    <path
+        android:fillColor="#72D7FF"
+        android:pathData="M94,41 C106,52 106,69 94,80 L91,76 C101,66 101,55 91,45 Z" />
+
+</vector>
