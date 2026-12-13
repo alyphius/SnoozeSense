@@ -16,7 +16,7 @@ interface SessionRepository {
         rating: Int,
         note: String,
         moodTags: String
-    )
+    ): Int
 
     fun observeSessions(): Flow<List<SleepSession>>
     fun observeSessionsBetween(from: Long, to: Long): Flow<List<SleepSession>>

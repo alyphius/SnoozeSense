@@ -32,10 +32,27 @@ class RepositoryTest {
     private lateinit var settings: SettingsRepositoryImpl
     private lateinit var ctx: Context
 
-    @Before fun setUp() {
+    @Before
+    fun setUp() {
         ctx = ApplicationProvider.getApplicationContext()
-        db = Room.inMemoryDatabaseBuilder(ctx, SnoozeDatabase::class.java).allowMainThreadQueries().build()
-        repo = SessionRepositoryImpl(db, db.sleepSessionDao(), db.soundEventDao(), db.sleepSummaryDao(), db.audioRecordingDao())
+
+        check(ctx.filesDir.exists() || ctx.filesDir.mkdirs()) {
+            "Could not create test files directory: ${ctx.filesDir}"
+        }
+
+        db = Room.inMemoryDatabaseBuilder(
+            ctx,
+            SnoozeDatabase::class.java
+        ).allowMainThreadQueries().build()
+
+        repo = SessionRepositoryImpl(
+            db,
+            db.sleepSessionDao(),
+            db.soundEventDao(),
+            db.sleepSummaryDao(),
+            db.audioRecordingDao()
+        )
+
         settings = SettingsRepositoryImpl(db.appSettingsDao())
     }
 
@@ -93,8 +110,9 @@ class RepositoryTest {
         repo.addRecording(AudioRecording(sessionId = id, filePath = old.absolutePath, startTime = 0, endTime = day, fileSize = 1))
         repo.addRecording(AudioRecording(sessionId = id, filePath = fresh.absolutePath, startTime = 0, endTime = 9 * day, fileSize = 1))
         assertEquals(1, repo.purgeExpiredRecordings(now = 10 * day, retentionDays = 7))
-        assertFalse(old.exists()); assertTrue(fresh.exists())
-        fresh.delete()
+        assertFalse(old.exists())
+        assertTrue(fresh.exists())
+        assertTrue(fresh.delete())
     }
 
     @Test fun settings_defaultsThenPersist() = runBlocking {

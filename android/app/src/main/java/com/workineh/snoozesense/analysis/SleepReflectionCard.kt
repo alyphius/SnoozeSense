@@ -1,7 +1,7 @@
+
 package com.workineh.snoozesense.analysis
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +9,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,11 +26,13 @@ import com.workineh.snoozesense.domain.model.SleepSession
 
 private val moodOptions = listOf(
     "Rested",
-    "Energetic",
-    "Okay",
     "Tired",
     "Stressed",
-    "Anxious"
+    "Relaxed",
+    "Caffeine",
+    "Exercise",
+    "Late meal",
+    "Noisy room"
 )
 
 @Composable
@@ -55,6 +58,10 @@ fun SleepReflectionCard(
         )
     }
 
+    var isSaved by remember(session.id) {
+        mutableStateOf(false)
+    }
+
     AppCard {
         Text(
             "How did you sleep?",
@@ -62,15 +69,16 @@ fun SleepReflectionCard(
             fontWeight = FontWeight.Bold
         )
 
-        MutedText("Rate your sleep quality from 1 to 5.")
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             (1..5).forEach { value ->
-                androidx.compose.material3.TextButton(
-                    onClick = { rating = value }
+                TextButton(
+                    onClick = {
+                        rating = value
+                        isSaved = false
+                    }
                 ) {
                     Text(
                         text = if (value <= rating) "★" else "☆",
@@ -85,14 +93,14 @@ fun SleepReflectionCard(
             }
         }
 
-        MutedText(
+        Text(
             when (rating) {
                 1 -> "Very poor"
                 2 -> "Poor"
                 3 -> "Average"
                 4 -> "Good"
                 5 -> "Excellent"
-                else -> "No rating selected"
+                else -> "Rate your sleep quality from 1 to 5."
             }
         )
 
@@ -117,8 +125,12 @@ fun SleepReflectionCard(
                                 } else {
                                     selectedMoods + mood
                                 }
+
+                            isSaved = false
                         },
-                        label = { Text(mood) }
+                        label = {
+                            Text(mood)
+                        }
                     )
                 }
             }
@@ -132,10 +144,13 @@ fun SleepReflectionCard(
 
         OutlinedTextField(
             value = note,
-            onValueChange = { note = it },
+            onValueChange = {
+                note = it
+                isSaved = false
+            },
             modifier = Modifier.fillMaxWidth(),
             placeholder = {
-                Text("Write about your sleep...")
+                Text("Note (optional)")
             },
             minLines = 3,
             maxLines = 5
@@ -148,11 +163,15 @@ fun SleepReflectionCard(
                     note,
                     selectedMoods.toList()
                 )
+                isSaved = true
             },
             enabled = rating in 1..5,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Save sleep reflection")
+            Text(
+                if (isSaved) "Saved ✓"
+                else "Save sleep reflection"
+            )
         }
     }
 }

@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.sqrt
 
 @AndroidEntryPoint
 class SleepMonitoringService : Service() {
@@ -83,6 +84,10 @@ class SleepMonitoringService : Service() {
         private const val SAMPLE_RATE = 16_000
         private const val WINDOW_SAMPLES = 48_000
         private const val INFERENCE_HOP_SAMPLES = 24_000
+
+        // Prevent AI predictions from completely silent input.
+        private const val MIN_RMS = 0.0025
+        private const val MIN_PEAK = 0.010
 
         fun startIntent(service: Service) =
             Intent(service, SleepMonitoringService::class.java)
@@ -185,6 +190,124 @@ class SleepMonitoringService : Service() {
         }
     }
 
+    /**
+     * Create a recorder using the phone's microphone.
+     * UNPROCESSED is preferred when available.
+     * MIC is used as a fallback.
+     */
+
+    private fun createPhoneRecorder(): AudioRecord {
+        if (
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            throw SecurityException(
+                "Microphone permission has not been granted."
+            )
+        }
+
+        val minBufferSize = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+
+        check(minBufferSize > 0) {
+            "Unsupported microphone configuration: $minBufferSize"
+        }
+
+        val bufferSize = maxOf(minBufferSize * 2, 8192)
+
+        val sources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            listOf(
+                MediaRecorder.AudioSource.UNPROCESSED,
+                MediaRecorder.AudioSource.MIC
+            )
+        } else {
+            listOf(MediaRecorder.AudioSource.MIC)
+        }
+
+        var lastError: Exception? = null
+
+        for (source in sources) {
+            var recorder: AudioRecord? = null
+
+            try {
+                // Check permission immediately before creating AudioRecord.
+                if (
+                    ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.RECORD_AUDIO
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    throw SecurityException("Microphone permission denied.")
+                }
+
+                val newRecorder = AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSize
+                )
+
+                recorder = newRecorder
+
+                check(
+                    newRecorder.state == AudioRecord.STATE_INITIALIZED
+                ) {
+                    "AudioRecord initialization failed for source $source"
+                }
+
+                newRecorder.startRecording()
+
+                check(
+                    newRecorder.recordingState ==
+                            AudioRecord.RECORDSTATE_RECORDING
+                ) {
+                    "Microphone did not enter recording state."
+                }
+
+                Log.i(
+                    TAG,
+                    "Microphone initialized successfully. Source=$source"
+                )
+
+                return newRecorder
+
+            } catch (exception: SecurityException) {
+                try {
+                    recorder?.release()
+                } catch (_: Exception) {
+                }
+
+                throw exception
+
+            } catch (exception: Exception) {
+                lastError = exception
+
+                Log.w(
+                    TAG,
+                    "Audio source $source failed. Trying fallback.",
+                    exception
+                )
+
+                try {
+                    recorder?.release()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        throw IllegalStateException(
+            "Could not initialize the phone microphone.",
+            lastError
+        )
+    }
+
+
     private fun startAudioCapture() {
         if (
             ContextCompat.checkSelfPermission(
@@ -232,68 +355,49 @@ class SleepMonitoringService : Service() {
             }
 
             try {
-                Log.i(TAG, "Starting AI sound monitoring.")
+                Log.i(TAG, "Starting phone microphone monitoring.")
 
                 sessionId = sessionRepository.startSession(
                     System.currentTimeMillis()
                 )
+
                 activeSessionId = sessionId
 
                 classifier = TFLiteSoundClassifier(applicationContext)
                 val featureExtractor = LogMelFeatureExtractor()
 
-                val minBufferSize = AudioRecord.getMinBufferSize(
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                )
-
-                check(minBufferSize > 0) {
-                    "The microphone buffer could not be initialized."
-                }
-
-                val newRecorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBufferSize * 2, 4096)
-                )
-
-                check(
-                    newRecorder.state == AudioRecord.STATE_INITIALIZED
-                ) {
-                    "The microphone could not be initialized."
-                }
+                val newRecorder = createPhoneRecorder()
 
                 recorder = newRecorder
                 audioRecord = newRecorder
 
-                newRecorder.startRecording()
+                val audioBuffer = ShortArray(2048)
 
-                val audioBuffer = ShortArray(1024)
-
-                // Rolling 3-second audio buffer.
+                // Three seconds of 16 kHz mono audio.
                 val rollingBuffer = FloatArray(WINDOW_SAMPLES)
 
                 var writeIndex = 0
                 var totalSamples = 0L
-                var nextInferenceAt = WINDOW_SAMPLES.toLong()
 
-                Log.i(TAG, "Microphone capture started.")
+                var nextInferenceAt =
+                    WINDOW_SAMPLES.toLong()
 
-                while (isActive) {
+                Log.i(
+                    TAG,
+                    "PHONE MICROPHONE CAPTURE STARTED."
+                )
+
+                while (isActive && !stopping) {
                     val count = newRecorder.read(
                         audioBuffer,
                         0,
-                        audioBuffer.size
+                        audioBuffer.size,
+                        AudioRecord.READ_BLOCKING
                     )
 
                     if (count < 0) {
-                        if (stopping) break
-
                         throw IllegalStateException(
-                            "Microphone reading failed: $count"
+                            "Phone microphone read failed: $count"
                         )
                     }
 
@@ -309,129 +413,142 @@ class SleepMonitoringService : Service() {
                         totalSamples++
                     }
 
-                    if (totalSamples >= nextInferenceAt) {
-                        // Copy the rolling buffer in chronological order.
-                        val window = FloatArray(WINDOW_SAMPLES)
+                    if (totalSamples < nextInferenceAt) {
+                        continue
+                    }
 
-                        val firstPart =
-                            WINDOW_SAMPLES - writeIndex
+                    // Copy audio in chronological order.
+                    val window = FloatArray(WINDOW_SAMPLES)
 
-                        System.arraycopy(
-                            rollingBuffer,
-                            writeIndex,
-                            window,
-                            0,
-                            firstPart
-                        )
+                    val firstPart =
+                        WINDOW_SAMPLES - writeIndex
 
-                        System.arraycopy(
-                            rollingBuffer,
-                            0,
-                            window,
-                            firstPart,
-                            writeIndex
-                        )
+                    System.arraycopy(
+                        rollingBuffer,
+                        writeIndex,
+                        window,
+                        0,
+                        firstPart
+                    )
 
-                        // Use the exact preprocessing verified against Python.
-                        // Diagnose actual microphone audio before inference.
-                        val windowRms = kotlin.math.sqrt(
-                            window.sumOf { sample ->
-                                sample.toDouble() * sample.toDouble()
-                            } / window.size
-                        )
+                    System.arraycopy(
+                        rollingBuffer,
+                        0,
+                        window,
+                        firstPart,
+                        writeIndex
+                    )
 
-                        val windowMin = window.minOrNull() ?: 0f
-                        val windowMax = window.maxOrNull() ?: 0f
+                    // Measure actual captured audio.
+                    var squareTotal = 0.0
+                    var peak = 0.0
 
-                        Log.i(
+                    for (sample in window) {
+                        val absolute = kotlin.math.abs(sample.toDouble())
+
+                        squareTotal += sample.toDouble() * sample.toDouble()
+
+                        if (absolute > peak) {
+                            peak = absolute
+                        }
+                    }
+
+                    val rms = sqrt(squareTotal / window.size)
+
+                    Log.i(
+                        TAG,
+                        "PHONE AUDIO: RMS=$rms, peak=$peak"
+                    )
+
+                    nextInferenceAt +=
+                        INFERENCE_HOP_SAMPLES
+
+                    // Do not classify silence or save false detections.
+                    if (rms < MIN_RMS || peak < MIN_PEAK) {
+                        Log.w(
                             TAG,
-                            "AUDIO DIAGNOSTICS: " +
-                                    "RMS=$windowRms, " +
-                                    "min=$windowMin, " +
-                                    "max=$windowMax"
+                            "Silent or extremely quiet audio. " +
+                                    "Skipping AI inference."
                         )
 
-// Extract the verified Python-compatible features.
-                        val features = featureExtractor.extract(window)
+                        flushPendingDetection()
+                        continue
+                    }
 
-                        val featureMin = features.minOrNull() ?: 0f
-                        val featureMax = features.maxOrNull() ?: 0f
-                        val featureMean = features.average()
+                    // Use the verified Python-compatible preprocessing.
+                    val features = featureExtractor.extract(window)
 
-                        Log.i(
-                            TAG,
-                            "FEATURE DIAGNOSTICS: " +
-                                    "min=$featureMin, " +
-                                    "max=$featureMax, " +
-                                    "mean=$featureMean, " +
-                                    "first8=${features.take(8)}"
-                        )
+                    val featureMin = features.minOrNull() ?: 0f
+                    val featureMax = features.maxOrNull() ?: 0f
+                    val featureMean = features.average()
 
-// Run actual TensorFlow Lite inference.
-                        val probabilities = classifier.classify(features)
+                    Log.i(
+                        TAG,
+                        "FEATURES: min=$featureMin, " +
+                                "max=$featureMax, mean=$featureMean"
+                    )
 
-                        val bestIndex =
-                            probabilities.indices.maxByOrNull {
-                                probabilities[it]
-                            } ?: continue
+                    val probabilities =
+                        classifier.classify(features)
 
-                        val confidence =
-                            probabilities[bestIndex]
+                    val bestIndex =
+                        probabilities.indices.maxByOrNull {
+                            probabilities[it]
+                        } ?: continue
 
-                        val label =
-                            TFLiteSoundClassifier.LABELS[bestIndex]
+                    val confidence =
+                        probabilities[bestIndex]
 
-                        val threshold =
-                            settingsRepository.getSettings()
-                                .confidenceThreshold
-                                .coerceIn(0.0f, 1.0f)
+                    val label =
+                        TFLiteSoundClassifier.LABELS[bestIndex]
 
-                        val windowEnd =
-                            System.currentTimeMillis()
+                    val threshold =
+                        settingsRepository.getSettings()
+                            .confidenceThreshold
+                            .coerceIn(0.0f, 1.0f)
 
-                        val windowStart =
-                            (windowEnd - 3000L).coerceAtLeast(0L)
+                    val windowEnd =
+                        System.currentTimeMillis()
 
-                        val detectedType =
-                            if (confidence >= threshold) {
-                                SoundType.fromName(
-                                    label.uppercase(Locale.US)
-                                )
-                            } else {
-                                null
-                            }
+                    val windowStart =
+                        (windowEnd - 3000L).coerceAtLeast(0L)
 
-                        Log.d(
-                            TAG,
-                            "AI prediction: $label, " +
-                                    "confidence=$confidence, " +
-                                    "threshold=$threshold"
-                        )
-
-                        if (detectedType == null) {
-                            flushPendingDetection()
+                    val detectedType =
+                        if (confidence >= threshold) {
+                            SoundType.fromName(
+                                label.uppercase(Locale.US)
+                            )
                         } else {
-                            val previous = pendingDetection
-
-                            if (previous?.type == detectedType) {
-                                previous.endTimestamp = windowEnd
-                                previous.confidenceTotal += confidence
-                                previous.predictionCount++
-                            } else {
-                                flushPendingDetection()
-
-                                pendingDetection = PendingDetection(
-                                    type = detectedType,
-                                    startTimestamp = windowStart,
-                                    endTimestamp = windowEnd,
-                                    confidenceTotal = confidence,
-                                    predictionCount = 1
-                                )
-                            }
+                            null
                         }
 
-                        nextInferenceAt +=
-                            INFERENCE_HOP_SAMPLES
+                    Log.d(
+                        TAG,
+                        "AI prediction: $label, " +
+                                "confidence=$confidence, " +
+                                "threshold=$threshold"
+                    )
+
+                    if (detectedType == null) {
+                        flushPendingDetection()
+                    } else {
+                        val previous = pendingDetection
+
+                        if (previous?.type == detectedType) {
+                            previous.endTimestamp = windowEnd
+                            previous.confidenceTotal += confidence
+                            previous.predictionCount++
+                        } else {
+                            flushPendingDetection()
+
+                            pendingDetection = PendingDetection(
+                                type = detectedType,
+                                startTimestamp = windowStart,
+                                endTimestamp = windowEnd,
+                                confidenceTotal = confidence,
+                                predictionCount = 1
+                            )
+                        }
                     }
                 }
 
@@ -442,22 +559,21 @@ class SleepMonitoringService : Service() {
                 if (!stopping) {
                     Log.e(
                         TAG,
-                        "AI audio monitoring failed.",
+                        "Phone audio monitoring failed.",
                         exception
                     )
+
+                    stopMonitoring()
                 }
 
-                stopMonitoring()
-
             } finally {
-                // Save the last detection before the session is finished.
                 withContext(NonCancellable) {
                     try {
                         flushPendingDetection()
                     } catch (exception: Exception) {
                         Log.e(
                             TAG,
-                            "Could not save the final sound event.",
+                            "Could not save final sound event.",
                             exception
                         )
                     }
@@ -467,7 +583,7 @@ class SleepMonitoringService : Service() {
                     } catch (exception: Exception) {
                         Log.e(
                             TAG,
-                            "Could not close the TFLite classifier.",
+                            "Could not close classifier.",
                             exception
                         )
                     }
@@ -486,7 +602,7 @@ class SleepMonitoringService : Service() {
                         audioRecord = null
                     }
 
-                    Log.i(TAG, "Audio capture stopped.")
+                    Log.i(TAG, "Phone audio capture stopped.")
                 }
             }
         }
@@ -494,12 +610,12 @@ class SleepMonitoringService : Service() {
 
     private fun stopMonitoring() {
         if (stopping) return
+
         stopping = true
 
         val jobToStop = captureJob
         captureJob = null
 
-        // Stop the blocking AudioRecord.read() operation.
         try {
             audioRecord?.stop()
         } catch (_: Exception) {
@@ -507,7 +623,6 @@ class SleepMonitoringService : Service() {
 
         serviceScope.launch {
             try {
-                // Wait until the capture coroutine saves its final event.
                 jobToStop?.cancelAndJoin()
 
                 val sessionId = activeSessionId
@@ -526,7 +641,7 @@ class SleepMonitoringService : Service() {
             } catch (exception: Exception) {
                 Log.e(
                     TAG,
-                    "Could not finish the monitoring session.",
+                    "Could not finish monitoring session.",
                     exception
                 )
 

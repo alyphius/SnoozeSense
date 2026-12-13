@@ -1,17 +1,65 @@
-# SnoozeSense: AI-Powered Sleep Sound Monitoring and Analysis
+﻿# SnoozeSense
+## AI-Powered Sleep Sound Monitoring and Analysis
 
-Native Android app (Kotlin, Compose, Hilt, Room) plus a Python/TensorFlow pipeline for a sound classifier
-(snoring, coughing, talking, breathing, background). Fully local: no backend, no cloud, no INTERNET permission.
-Not a medical device: it does not diagnose sleep apnea or measure sleep stages.
+SnoozeSense is a native Android application that monitors and classifies sleep-related sounds using an on-device TensorFlow Lite model.
 
-## Status
-| Phase | Status |
+### Technology Stack
+- Kotlin and Jetpack Compose
+- MVVM architecture
+- Hilt dependency injection
+- Room database
+- Kotlin Coroutines and Flow
+- TensorFlow Lite
+- Python and TensorFlow
+
+### Supported Sound Classes
+1. Snoring
+2. Coughing
+3. Talking
+4. Breathing
+5. Background
+
+### Implementation Status
+
+| Feature | Status |
 |---|---|
-| 2 Project setup, theme, navigation | Code written, **needs your build check** |
-| 3 Room database, repositories, Hilt, tests | Code written, **needs your build + androidTest run** |
-| 4-6 Dataset prep, training, TFLite conversion | Scripts written (feature code tested); **you must run them with real data** |
-| 9 (partial) Screens: Dashboard, History, Reports, Settings, theme switching | Code written from the approved design, wired to Room. **Needs your build check** |
-| 7-8 Audio engine, foreground service, TFLite classifier, Monitoring screen | Not yet written |
-| 9 (remaining) Onboarding, audio playback, 10-11 testing/release docs | Not yet written |
+| Android application structure | Implemented |
+| Compose user interface | Implemented |
+| MVVM architecture | Implemented |
+| Dependency injection | Implemented |
+| Room database | Implemented |
+| Microphone permission handling | Implemented |
+| AudioRecord capture | Implemented |
+| Foreground monitoring service | Implemented |
+| Audio-level diagnostics | Implemented |
+| Silence detection | Implemented |
+| TensorFlow Lite integration | Implemented |
+| Sound classification pipeline | Implemented |
+| Physical phone microphone test | Pending |
+| Real-world sound classification test | Pending |
+| Overnight monitoring test | Pending |
+| Battery performance test | Pending |
 
-See `docs/` for architecture and database design.
+Implementation does not mean that every feature has passed testing.
+
+### Audio Configuration
+- Sample rate: 16 kHz
+- Channels: Mono
+- Audio format: PCM 16-bit
+- Segment duration: 3 seconds
+- Inference hop: 1.5 seconds
+- Feature dimensions: 94 x 64 x 1
+
+### Project Documentation
+- `docs/architecture.md`
+- `docs/database-design.md`
+- `docs/ai-model-documentation.md`
+- `docs/testing-plan.md`
+- `docs/user-manual.md`
+- `ml_pipeline/README.md`
+
+### Privacy and Safety
+- Microphone permission is required.
+- Sound classification is intended for informational purposes.
+- SnoozeSense is not a medical device.
+- It does not diagnose sleep apnea or measure clinical sleep stages.

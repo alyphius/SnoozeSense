@@ -73,8 +73,8 @@ class SessionRepositoryImpl @Inject constructor(
         rating: Int,
         note: String,
         moodTags: String
-    ) {
-        sessionDao.updateReflection(
+    ): Int {
+        return sessionDao.updateReflection(
             sessionId = sessionId,
             rating = rating.coerceIn(0, 5),
             note = note,

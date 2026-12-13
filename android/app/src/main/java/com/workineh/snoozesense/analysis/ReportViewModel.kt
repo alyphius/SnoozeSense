@@ -90,15 +90,31 @@ class ReportViewModel @Inject constructor(
         moodTags: List<String>
     ) {
         viewModelScope.launch {
-            repo.updateReflection(
-                sessionId = sessionId,
-                rating = rating,
-                note = note,
-                moodTags = moodTags.joinToString(",")
-            )
+            try {
+                val updatedRows = repo.updateReflection(
+                    sessionId = sessionId,
+                    rating = rating,
+                    note = note,
+                    moodTags = moodTags.joinToString(",")
+                )
+
+                android.util.Log.d(
+                    "SleepReflection",
+                    if (updatedRows > 0) {
+                        "Sleep reflection saved successfully."
+                    } else {
+                        "Save failed: session $sessionId was not found."
+                    }
+                )
+            } catch (e: Exception) {
+                android.util.Log.e(
+                    "SleepReflection",
+                    "Failed to save sleep reflection.",
+                    e
+                )
+            }
         }
     }
-}
 
 internal fun buildInsights(summary: SleepSummary?): List<String> {
     if (summary == null) {
@@ -136,4 +152,4 @@ internal fun buildInsights(summary: SleepSummary?): List<String> {
     }
 
     return out
-}
+}}
