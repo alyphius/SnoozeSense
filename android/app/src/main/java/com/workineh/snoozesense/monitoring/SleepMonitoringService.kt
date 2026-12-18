@@ -1,4 +1,4 @@
-
+﻿
 package com.workineh.snoozesense.monitoring
 
 import android.Manifest
@@ -222,8 +222,8 @@ class SleepMonitoringService : Service() {
 
         val sources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             listOf(
-                MediaRecorder.AudioSource.UNPROCESSED,
-                MediaRecorder.AudioSource.MIC
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.UNPROCESSED
             )
         } else {
             listOf(MediaRecorder.AudioSource.MIC)
@@ -677,3 +677,4 @@ class SleepMonitoringService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
+
